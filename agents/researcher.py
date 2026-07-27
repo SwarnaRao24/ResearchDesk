@@ -20,7 +20,6 @@ def researcher_agent(user_query: str, file_content: str = None) -> ResearchFindi
     and returns structured ResearchFindings.
     """
 
-    # Step 1: Determine query type and generate search queries
     system_prompt = """You are a financial research agent. Your job is to:
 1. Determine if the user query needs web research, file analysis, or both
 2. Generate 2-4 precise search queries to find the most relevant financial/business information
@@ -47,7 +46,6 @@ Rules:
         HumanMessage(content=user_message)
     ])
 
-    # Parse query plan
     try:
         raw = response.content.strip()
         raw = raw.replace("```json", "").replace("```", "").strip()
@@ -62,7 +60,6 @@ Rules:
     query_type = QueryType(query_plan.get("query_type", "web_research"))
     search_queries = query_plan.get("search_queries", [user_query])
 
-    # Step 2: Execute search if needed
     web_findings = []
     sources = []
 
@@ -71,14 +68,12 @@ Rules:
         web_findings = search_results["findings"]
         sources = search_results["sources"]
 
-    # Step 3: Include file content if needed
     file_findings = []
     if file_content and query_type in {QueryType.FILE_ANALYSIS, QueryType.HYBRID}:
         file_findings = [f"[From uploaded document]:\n{file_content[:3000]}"]
 
     all_findings = web_findings + file_findings
 
-    # Step 4: Assess confidence
     confidence = 0.9 if all_findings else 0.2
     if query_type == QueryType.HYBRID and web_findings and file_findings:
         confidence = 0.95

@@ -1,4 +1,4 @@
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 from schemas.models import ResearchFindings, AnalystInsight, DraftReport, CriticReview, CriticVerdict
 from config.settings import get_settings
@@ -6,11 +6,11 @@ import json
 
 settings = get_settings()
 
-llm = ChatGoogleGenerativeAI(
+llm = ChatOpenAI(
     model=settings.gemini_model,
-    google_api_key=settings.gemini_api_key,
+    api_key=settings.openrouter_api_key,
+    base_url=settings.openrouter_base_url,
 )
-
 
 def critic_agent(
     research: ResearchFindings,
@@ -20,7 +20,7 @@ def critic_agent(
     """
     Fact-checks the Writer's draft against the Researcher and Analyst outputs.
     Returns a structured CriticReview with verdict: approve or revise.
-    Uses a different model (Gemini) than the Writer to avoid self-evaluation bias.
+    Uses a different model (Gemini via OpenRouter) than direct Google API.
     """
 
     findings_summary = "\n".join(research.raw_findings[:5])
@@ -73,7 +73,6 @@ Fact-check this report strictly against the research findings and analyst insigh
         raw = raw.replace("```json", "").replace("```", "").strip()
         data = json.loads(raw)
     except Exception:
-        # If parsing fails, default to approve with a note
         data = {
             "verdict": "approve",
             "hallucination_flags": [],

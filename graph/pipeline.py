@@ -40,72 +40,101 @@ def run_researcher(state: GraphState) -> GraphState:
             user_query=state["user_query"],
             file_content=state.get("file_content"),
         )
-        return {**state, "research": research.model_dump()}
+        state["research"] = research.model_dump()
+        return state
     except Exception as e:
-        return {**state, "error": f"Researcher failed: {str(e)}"}
+        state["error"] = f"Researcher failed: {str(e)}"
+        return state
 
 
 def run_analyst(state: GraphState) -> GraphState:
     try:
+        if not state.get("research"):
+            state["error"] = "Analyst failed: no research findings available"
+            return state
         research = ResearchFindings(**state["research"])
         analysis = analyst_agent(research)
-        return {**state, "analysis": analysis.model_dump()}
+        state["analysis"] = analysis.model_dump()
+        return state
     except Exception as e:
-        return {**state, "error": f"Analyst failed: {str(e)}"}
+        state["error"] = f"Analyst failed: {str(e)}"
+        return state
 
 
 def run_writer(state: GraphState) -> GraphState:
     try:
+        if not state.get("research") or not state.get("analysis"):
+            state["error"] = "Writer failed: missing research or analysis"
+            return state
         research = ResearchFindings(**state["research"])
         analysis = AnalystInsight(**state["analysis"])
 
-        # Pass revision instructions if this is a rewrite
         revision_instructions = None
         if state.get("review"):
             review = CriticReview(**state["review"])
             revision_instructions = review.revision_instructions
 
         draft = writer_agent(research, analysis, revision_instructions)
-        return {**state, "draft": draft.model_dump()}
+        state["draft"] = draft.model_dump()
+        return state
     except Exception as e:
-        return {**state, "error": f"Writer failed: {str(e)}"}
+        state["error"] = f"Writer failed: {str(e)}"
+        return state
 
 
 def run_critic(state: GraphState) -> GraphState:
     try:
+        if not state.get("research") or not state.get("analysis") or not state.get("draft"):
+            state["error"] = "Critic failed: missing upstream outputs"
+            return state
         research = ResearchFindings(**state["research"])
         analysis = AnalystInsight(**state["analysis"])
         draft = DraftReport(**state["draft"])
 
         review = critic_agent(research, analysis, draft)
-        return {**state, "review": review.model_dump()}
+        state["review"] = review.model_dump()
+        return state
     except Exception as e:
-        return {**state, "error": f"Critic failed: {str(e)}"}
+        state["error"] = f"Critic failed: {str(e)}"
+        return state
+
+
+def increment_revision(state: GraphState) -> GraphState:
+    state["revision_count"] = state.get("revision_count", 0) + 1
+    return state
 
 
 def finalize_report(state: GraphState) -> GraphState:
-    draft = DraftReport(**state["draft"])
-    review = CriticReview(**state["review"])
+    if not state.get("draft"):
+        error_msg = state.get("error") or "Pipeline failed before report was generated."
+        state["final_report"] = f"Error: {error_msg}"
+        return state
 
-    # Append a metadata footer to the final report
+    draft = DraftReport(**state["draft"])
+    confidence = 0.0
+    revision_count = state.get("revision_count", 0)
+
+    if state.get("review"):
+        review = CriticReview(**state["review"])
+        confidence = review.confidence_in_report
+
     footer = f"""
 
 ---
-*Research Desk | Confidence Score: {review.confidence_in_report:.0%} | Revisions: {state['revision_count']}*
+*Research Desk | Confidence Score: {confidence:.0%} | Revisions: {revision_count}*
 """
-    final = draft.body + footer
-    return {**state, "final_report": final}
+    state["final_report"] = draft.body + footer
+    return state
 
-
-# --- Routing logic ---
 
 def should_revise(state: GraphState) -> str:
-    """
-    After Critic runs, decide: approve → finalize, revise → back to writer.
-    Hard stop after max_revision_attempts to avoid infinite loops.
-    """
+    # Always finalize if there's an error or missing review/draft
     if state.get("error"):
-        return "finalize"  # don't loop on errors
+        return "finalize"
+    if not state.get("review"):
+        return "finalize"
+    if not state.get("draft"):
+        return "finalize"
 
     review = CriticReview(**state["review"])
     revision_count = state.get("revision_count", 0)
@@ -113,7 +142,6 @@ def should_revise(state: GraphState) -> str:
     if review.verdict == CriticVerdict.REVISE and revision_count < settings.max_revision_attempts:
         return "revise"
     return "finalize"
-
 
 def increment_revision(state: GraphState) -> GraphState:
     return {**state, "revision_count": state.get("revision_count", 0) + 1}

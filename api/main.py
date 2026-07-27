@@ -54,12 +54,11 @@ async def research(request: ResearchRequest):
     if not request.query.strip():
         raise HTTPException(status_code=400, detail="Query cannot be empty.")
 
-    result = run_pipeline(user_query=request.query)
-
-    if result.get("error"):
-        return JSONResponse(status_code=500, content=result)
-
-    return result
+    try:
+        result = run_pipeline(user_query=request.query)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # --- File upload + research ---

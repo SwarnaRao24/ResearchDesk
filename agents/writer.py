@@ -1,15 +1,15 @@
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 from schemas.models import ResearchFindings, AnalystInsight, DraftReport
 from config.settings import get_settings
 
 settings = get_settings()
 
-llm = ChatGoogleGenerativeAI(
+llm = ChatOpenAI(
     model=settings.gemini_model,
-    google_api_key=settings.gemini_api_key,
+    api_key=settings.openrouter_api_key,
+    base_url=settings.openrouter_base_url,
 )
-
 
 def writer_agent(
     research: ResearchFindings,

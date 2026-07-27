@@ -1,19 +1,20 @@
 from pydantic_settings import BaseSettings
 from functools import lru_cache
+from typing import Optional
 
 
 class Settings(BaseSettings):
-    # LLM API Keys
+    # API Keys
     openrouter_api_key: str
-    gemini_api_key: str
     tavily_api_key: str
+    gemini_api_key: Optional[str] = None  # not needed, Gemini routes via OpenRouter
 
-    # Kimi via OpenRouter
+    # OpenRouter base
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    kimi_model: str = "moonshotai/kimi-k2.6:free"
 
-    # Gemini
-    gemini_model: str = "gemini-2.0-flash"
+    # Models
+    kimi_model: str = "moonshotai/kimi-k2.6"
+    gemini_model: str = "google/gemini-flash-latest"
 
     # Agent settings
     max_revision_attempts: int = 2
